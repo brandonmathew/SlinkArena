@@ -25,9 +25,9 @@ class GameWorldTest {
      * Steps [world] in 60 fps frames for [seconds] of game time. The
      * frame count is computed, never accumulated: summing float 1/60 s
      * undershoots, so an accumulating loop runs an extra frame (found
-     * by CI — a "2 s" run simulated 2.03 s and travelled 272 units
-     * instead of 270). All durations used here are exact multiples of
-     * a frame.
+     * by CI — a "2 s" run simulated 2.03 s and travelled 605 units
+     * instead of 600 at the current 300 u/s). All durations used here
+     * are exact multiples of a frame.
      */
     private fun runFrames(world: GameWorld, seconds: Float, target: Float?) {
         val frames = (seconds * 60f).roundToInt()
@@ -136,12 +136,13 @@ class GameWorldTest {
 
     @Test
     fun borderKillsWhenTheHeadReachesIt() {
-        // Spawn 100 units inside the wall, heading straight at it.
-        // playingWorld's post-countdown half-second closes 67.5 of those
-        // units, leaving the head's edge ~24 units short of the wall.
-        val world = playingWorld(start = Pt(GameConfig.ARENA_RADIUS - 100f, 0f), heading = 0f)
+        // Spawn 200 units inside the wall, heading straight at it.
+        // playingWorld's post-countdown half-second closes 150 of those
+        // units (300 u/s), leaving the head's edge ~42 units short of
+        // the wall.
+        val world = playingWorld(start = Pt(GameConfig.ARENA_RADIUS - 200f, 0f), heading = 0f)
         assertEquals(RunState.PLAYING, world.state)
-        runFrames(world, 0.25f, null) // 33.75 more units: the edge reaches the wall
+        runFrames(world, 0.25f, null) // 75 more units: the edge reaches the wall
         assertEquals(RunState.DEAD, world.state)
         assertEquals(DeathCause.BORDER, world.deathCause)
         // Death is final: the world stops moving.
@@ -180,7 +181,10 @@ class GameWorldTest {
             initialPellets = listOf(Pt(30f, 0f)), pelletCount = 1
         )
         assertEquals(1, world.pellets.size)
-        runFrames(world, 0.5f, null)
+        // 0.2 s at 300 u/s = 60 units of travel: comfortably past the
+        // pellet (eaten once the head closes to within 16 units), and
+        // the same order of travel this test had at the old speed.
+        runFrames(world, 0.2f, null)
         assertEquals(
             GameConfig.START_LENGTH_POINTS + GameConfig.NORMAL_PELLET_POINTS,
             world.player.lengthPoints

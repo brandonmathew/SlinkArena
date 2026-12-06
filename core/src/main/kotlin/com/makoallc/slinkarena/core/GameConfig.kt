@@ -8,9 +8,12 @@ import kotlin.math.min
  * phone tests; game code must read from here, never hard-code its own copy.
  */
 object GameConfig {
-    // World and movement — radius/speed chosen so centre→border ≈ 59 s (Q39).
+    // World and movement. Speed was 135 (≈59 s centre→border, the Q39
+    // guideline) until Brandon's Stage 1 phone test called it too slow;
+    // he chose 300 u/s on 2026-12-06 → ≈27 s centre→border. His call
+    // supersedes the guideline; arena size unchanged.
     const val ARENA_RADIUS: Float = 8000f
-    const val SNAKE_SPEED: Float = 135f // world units per second, same for every snake (Q22)
+    const val SNAKE_SPEED: Float = 300f // world units per second, same for every snake (Q22)
 
     // Length / score — one number is the snake's size for everything (plan §2).
     const val START_LENGTH_POINTS: Int = 30

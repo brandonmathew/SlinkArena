@@ -24,10 +24,14 @@ class GameConfigTest {
     }
 
     @Test
-    fun viewWidthCappedAndCentreToBorderAboutOneMinute() {
+    fun viewWidthCappedAndCentreToBorderMatchesChosenSpeed() {
         assertEquals(GameConfig.MAX_VIEW_WIDTH, GameConfig.viewWidthForLength(1_000_000), 0.001f)
+        // Brandon chose 300 u/s after his Stage 1 phone test (2026-12-06),
+        // superseding the plan's ~1-minute centre→border guideline (Q39):
+        // 8000 / 300 ≈ 27 s. This pins the speed/arena pairing so an
+        // accidental change to either constant is caught.
         val seconds = GameConfig.ARENA_RADIUS / GameConfig.SNAKE_SPEED
-        assertTrue("centre-to-border was $seconds s", seconds in 55f..65f)
+        assertTrue("centre-to-border was $seconds s", seconds in 26f..28f)
     }
 
     @Test
