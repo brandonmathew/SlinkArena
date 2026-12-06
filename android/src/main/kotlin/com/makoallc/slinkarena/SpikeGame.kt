@@ -9,6 +9,7 @@ import com.badlogic.gdx.graphics.OrthographicCamera
 import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.ShaderProgram
+import com.badlogic.gdx.math.Matrix4
 import com.makoallc.slinkarena.core.GameConfig
 import com.makoallc.slinkarena.core.VertexFormat
 import com.makoallc.slinkarena.core.Pt
@@ -65,6 +66,9 @@ class SpikeGame : ApplicationAdapter() {
     // projection is set from in resize() — never from a live value that
     // could disagree with the projection.
     private var surfaceHeight = 0
+    // Beta.5 diagnostics: last HUD size state logged, so the HUD draw
+    // logs once on the first frame and again only when a value changes.
+    private var lastHudDiag: String? = null
 
     private val palette = listOf(
         Color(0.95f, 0.3f, 0.3f, 1f), Color(0.3f, 0.85f, 0.35f, 1f),
@@ -80,6 +84,13 @@ class SpikeGame : ApplicationAdapter() {
         camera = OrthographicCamera()
         batch = SpriteBatch()
         font = BitmapFont().apply { data.setScale(2f) }
+        // Beta.5 diagnostics: what size does the graphics layer report at
+        // creation time, in logical and back-buffer pixels?
+        AppLogger.log(
+            "Diag",
+            "SpikeGame.create graphics=${Gdx.graphics.width}x${Gdx.graphics.height}" +
+                " backBuffer=${Gdx.graphics.backBufferWidth}x${Gdx.graphics.backBufferHeight}"
+        )
 
         val rng = Random(1234567)
         // 41 fake snakes with a length spread like a lived-in arena (plan §11).
@@ -194,6 +205,14 @@ class SpikeGame : ApplicationAdapter() {
     }
 
     override fun resize(width: Int, height: Int) {
+        // Beta.5 diagnostics: log EVERY resize call — rotation and the
+        // system-bar margins landing both surface here, and the beta.4
+        // HUD investigation needs the exact sequence of sizes.
+        AppLogger.log(
+            "Diag",
+            "SpikeGame.resize w=$width h=$height" +
+                " graphics=${Gdx.graphics.width}x${Gdx.graphics.height}"
+        )
         camera.viewportWidth = GameConfig.START_VIEW_WIDTH
         camera.viewportHeight = GameConfig.START_VIEW_WIDTH * height / width
         camera.update()
@@ -244,8 +263,31 @@ class SpikeGame : ApplicationAdapter() {
             logTimer = 0f
             AppLogger.log(
                 "Spike",
-                "fps=$displayFps viewWidth=${camera.viewportWidth.toInt()} snakes=${snakes.size} pellets=${GameConfig.STEADY_PELLET_COUNT}"
+                "fps=$displayFps graphics=${Gdx.graphics.width}x${Gdx.graphics.height}" +
+                    " viewWidth=${camera.viewportWidth.toInt()} snakes=${snakes.size} pellets=${GameConfig.STEADY_PELLET_COUNT}"
             )
+        }
+
+        // Beta.5 diagnostics: on the first HUD draw, and whenever any of
+        // these values change, log the size the HUD is positioned from
+        // (tracked surfaceHeight) against the live graphics size and the
+        // size implied by the batch projection actually in effect
+        // (ortho2D: scale = 2/size, translation = -1). This is the direct
+        // comparison the beta.4 HUD investigation needs: which size
+        // disagrees with which, and by how much.
+        val proj = batch.projectionMatrix.`val`
+        val projScaleX = proj[Matrix4.M00]
+        val projScaleY = proj[Matrix4.M11]
+        val projImpliedW = if (projScaleX != 0f) (2f / projScaleX).toInt() else 0
+        val projImpliedH = if (projScaleY != 0f) (2f / projScaleY).toInt() else 0
+        val hudDiag = "graphics=${Gdx.graphics.width}x${Gdx.graphics.height}" +
+            " surfaceHeight=$surfaceHeight" +
+            " projScale=$projScaleX/$projScaleY" +
+            " projTrans=${proj[Matrix4.M03]}/${proj[Matrix4.M13]}" +
+            " projImplied=${projImpliedW}x$projImpliedH"
+        if (hudDiag != lastHudDiag) {
+            lastHudDiag = hudDiag
+            AppLogger.log("Diag", "HUD draw: $hudDiag")
         }
 
         batch.begin()

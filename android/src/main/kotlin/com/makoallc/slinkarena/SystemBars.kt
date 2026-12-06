@@ -31,6 +31,15 @@ object SystemBars {
                 baseLeft + bars[0], baseTop + bars[1],
                 baseRight + bars[2], baseBottom + bars[3]
             )
+            // Beta.5 diagnostics: what insets did this device actually
+            // report, and what padding did they produce? (Log only — the
+            // beta.4 HUD investigation needs the real on-device numbers.)
+            AppLogger.log(
+                "Diag",
+                "SystemBars.addPadding insets l=${bars[0]} t=${bars[1]} r=${bars[2]} b=${bars[3]}" +
+                    " -> padding l=${baseLeft + bars[0]} t=${baseTop + bars[1]}" +
+                    " r=${baseRight + bars[2]} b=${baseBottom + bars[3]}"
+            )
             insets
         }
         view.requestApplyInsets()
@@ -57,6 +66,16 @@ object SystemBars {
                 baseRight + bars[2], baseBottom + bars[3]
             )
             v.layoutParams = lp
+            // Beta.5 diagnostics: what insets did this device actually
+            // report for the GL view, and what margins did they produce?
+            // (Log only — the beta.4 HUD investigation needs the real
+            // on-device numbers.)
+            AppLogger.log(
+                "Diag",
+                "SystemBars.addMargins insets l=${bars[0]} t=${bars[1]} r=${bars[2]} b=${bars[3]}" +
+                    " -> margins l=${lp.leftMargin} t=${lp.topMargin}" +
+                    " r=${lp.rightMargin} b=${lp.bottomMargin}"
+            )
             insets
         }
         view.requestApplyInsets()
