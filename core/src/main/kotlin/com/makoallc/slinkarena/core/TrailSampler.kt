@@ -1,5 +1,7 @@
 package com.makoallc.slinkarena.core
 
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -7,25 +9,58 @@ import kotlin.math.sqrt
  * spacing behind the head, trimmed to the snake's current body length.
  * The head end is index 0. Pure logic — used by the simulation and by the
  * Stage 0 spike alike.
+ *
+ * The initial trail is laid out straight behind the head by default. A
+ * caller that needs the snake to START already bent (the performance
+ * spike's long-lived fake snakes) can pass [initialBendDeg]: a function
+ * from distance-behind-head (world units) to a heading offset in degrees,
+ * relative to [startHeadingDeg]. The trail is then integrated backwards
+ * along that rotating heading, producing a curved starting body. Normal
+ * small spawns (Stage 1) use the default and are unaffected.
  */
 class TrailSampler(
     private val spacing: Float,
     start: Pt,
     startHeadingDeg: Float,
-    bodyLength: Float
+    bodyLength: Float,
+    initialBendDeg: ((Float) -> Float)? = null
 ) {
     private val pts = ArrayList<Pt>()
     private var targetLength: Float = bodyLength
 
     init {
-        // Lay the initial trail out straight behind the head.
-        val rad = Math.toRadians(startHeadingDeg.toDouble())
-        val backX = -Math.cos(rad).toFloat()
-        val backY = -Math.sin(rad).toFloat()
-        var d = 0f
-        while (d <= bodyLength) {
-            pts.add(Pt(start.x + backX * d, start.y + backY * d))
-            d += spacing
+        if (initialBendDeg == null) {
+            // Lay the initial trail out straight behind the head.
+            val rad = Math.toRadians(startHeadingDeg.toDouble())
+            val backX = -Math.cos(rad).toFloat()
+            val backY = -Math.sin(rad).toFloat()
+            var d = 0f
+            while (d <= bodyLength) {
+                pts.add(Pt(start.x + backX * d, start.y + backY * d))
+                d += spacing
+            }
+        } else {
+            // Walk backwards from the head in spacing-sized steps. Each step
+            // goes along the heading the head had when it laid that part of
+            // the trail: startHeadingDeg + the bend offset at the step's
+            // midpoint distance. Every step is exactly `spacing` long, so
+            // the trail length matches bodyLength just like the straight
+            // layout, only curved.
+            var current = start
+            pts.add(current)
+            var d = spacing
+            while (d <= bodyLength) {
+                val midDistance = d - spacing / 2f
+                val rad = Math.toRadians(
+                    (startHeadingDeg + initialBendDeg(midDistance)).toDouble()
+                )
+                current = Pt(
+                    current.x - (cos(rad) * spacing).toFloat(),
+                    current.y - (sin(rad) * spacing).toFloat()
+                )
+                pts.add(current)
+                d += spacing
+            }
         }
     }
 
