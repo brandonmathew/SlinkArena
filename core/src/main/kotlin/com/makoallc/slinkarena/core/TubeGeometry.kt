@@ -65,4 +65,76 @@ object TubeGeometry {
         }
         return idx
     }
+
+    /**
+     * Number of points [smoothPoints] produces for [pointCount] input
+     * points at [subdivisions] per segment, before any maxPoints cap.
+     * Callers that pre-allocate vertex buffers (the spike's snake meshes)
+     * size them from this formula so capacity always covers the data.
+     */
+    fun smoothedPointCount(pointCount: Int, subdivisions: Int): Int {
+        if (pointCount < 2) return pointCount
+        return (pointCount - 1) * maxOf(1, subdivisions) + 1
+    }
+
+    /**
+     * Resamples the polyline through [points] as a Catmull-Rom spline, so a
+     * turning trail renders as a continuous curve instead of straight
+     * segments joined at angles (Brandon's beta.2 phone finding: "it doesnt
+     * turn, it just angles"). The spline passes through every input point;
+     * [subdivisions] interpolated points are emitted per segment (1 = the
+     * input polyline unchanged). Endpoints are preserved exactly (the
+     * end segments use a duplicated endpoint as their outer control point).
+     *
+     * The result never exceeds [maxPoints]: subdivisions are reduced first,
+     * and if the raw polyline alone is still too long it is stride-sampled
+     * (endpoints still preserved). Fewer than 3 input points cannot bend, so
+     * they are returned as-is (subject to the cap).
+     */
+    fun smoothPoints(
+        points: List<Pt>,
+        subdivisions: Int = 2,
+        maxPoints: Int = Int.MAX_VALUE
+    ): List<Pt> {
+        if (points.size < 3 || subdivisions <= 1) return capPoints(points, maxPoints)
+        var sub = subdivisions
+        while (sub > 1 && smoothedPointCount(points.size, sub) > maxPoints) sub--
+        val n = points.size
+        val out = ArrayList<Pt>(smoothedPointCount(n, sub))
+        for (i in 0 until n - 1) {
+            val p0 = points[maxOf(0, i - 1)]
+            val p1 = points[i]
+            val p2 = points[i + 1]
+            val p3 = points[minOf(n - 1, i + 2)]
+            for (j in 0 until sub) {
+                out.add(catmullRom(p0, p1, p2, p3, j.toFloat() / sub))
+            }
+        }
+        out.add(points.last())
+        return capPoints(out, maxPoints)
+    }
+
+    /** Standard Catmull-Rom interpolation between [p1] and [p2], t in [0, 1]. */
+    private fun catmullRom(p0: Pt, p1: Pt, p2: Pt, p3: Pt, t: Float): Pt {
+        val t2 = t * t
+        val t3 = t2 * t
+        fun axis(a: Float, b: Float, c: Float, d: Float): Float =
+            0.5f * (2f * b + (-a + c) * t +
+                (2f * a - 5f * b + 4f * c - d) * t2 +
+                (-a + 3f * b - 3f * c + d) * t3)
+        return Pt(axis(p0.x, p1.x, p2.x, p3.x), axis(p0.y, p1.y, p2.y, p3.y))
+    }
+
+    /** Stride-samples [points] down to at most [maxPoints], keeping both ends. */
+    private fun capPoints(points: List<Pt>, maxPoints: Int): List<Pt> {
+        if (maxPoints <= 0) return emptyList()
+        if (points.size <= maxPoints) return points
+        if (maxPoints == 1) return listOf(points.first())
+        val out = ArrayList<Pt>(maxPoints)
+        val lastIndex = points.size - 1
+        for (k in 0 until maxPoints) {
+            out.add(points[(k.toLong() * lastIndex / (maxPoints - 1)).toInt()])
+        }
+        return out
+    }
 }
