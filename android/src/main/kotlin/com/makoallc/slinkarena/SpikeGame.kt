@@ -6,12 +6,11 @@ import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.Mesh
 import com.badlogic.gdx.graphics.OrthographicCamera
-import com.badlogic.gdx.graphics.VertexAttribute
-import com.badlogic.gdx.graphics.VertexAttributes
 import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.ShaderProgram
 import com.makoallc.slinkarena.core.GameConfig
+import com.makoallc.slinkarena.core.VertexFormat
 import com.makoallc.slinkarena.core.Pt
 import com.makoallc.slinkarena.core.TrailSampler
 import com.makoallc.slinkarena.core.TubeGeometry
@@ -100,8 +99,7 @@ class SpikeGame : ApplicationAdapter() {
         borderMesh = buildBorderMesh()
         gridMesh = Mesh(
             true, 1024, 0,
-            VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"),
-            VertexAttribute(VertexAttributes.Usage.ColorPacked, 1, "a_color")
+            *VertexFormat.newAttributes()
         )
         AppLogger.log("Spike", "spike created: ${snakes.size} snakes, ${GameConfig.STEADY_PELLET_COUNT} pellets")
     }
@@ -109,8 +107,7 @@ class SpikeGame : ApplicationAdapter() {
     private fun newStripMesh(): Mesh {
         val mesh = Mesh(
             true, MAX_TRAIL_POINTS * 2, (MAX_TRAIL_POINTS - 1) * 6,
-            VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"),
-            VertexAttribute(VertexAttributes.Usage.ColorPacked, 1, "a_color")
+            *VertexFormat.newAttributes()
         )
         // Indices depend only on point count order, so the max set works for
         // any shorter strip as long as we cap the draw count.
@@ -142,8 +139,7 @@ class SpikeGame : ApplicationAdapter() {
         }
         val mesh = Mesh(
             true, count * 4, count * 6,
-            VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"),
-            VertexAttribute(VertexAttributes.Usage.ColorPacked, 1, "a_color")
+            *VertexFormat.newAttributes()
         )
         mesh.setVertices(verts)
         mesh.setIndices(idx)
@@ -163,8 +159,7 @@ class SpikeGame : ApplicationAdapter() {
         }
         val mesh = Mesh(
             true, segments + 1, 0,
-            VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"),
-            VertexAttribute(VertexAttributes.Usage.ColorPacked, 1, "a_color")
+            *VertexFormat.newAttributes()
         )
         mesh.setVertices(verts)
         return mesh

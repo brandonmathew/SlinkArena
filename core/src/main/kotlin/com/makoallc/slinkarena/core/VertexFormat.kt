@@ -19,7 +19,15 @@ object VertexFormat {
     /** Fresh attribute array per call (VertexAttributes mutates offsets). */
     fun newAttributes(): Array<VertexAttribute> = arrayOf(
         VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"),
-        VertexAttribute(VertexAttributes.Usage.ColorPacked, 1, "a_color")
+        // ColorPacked MUST declare 4 components: libGDX gives ColorPacked
+        // the GL_UNSIGNED_BYTE type and sizes it as numComponents BYTES
+        // (VertexAttribute.getSizeInBytes), while the colour occupies a
+        // full 4-byte float in the vertex data. Declaring 1 made libGDX
+        // compute a 9-byte vertex instead of 12, undersizing every mesh
+        // buffer by 25% — the beta.1 spike crash (limit 168000 > capacity
+        // 126000 in the pellet mesh). libGDX's own ColorPacked() factory
+        // declares 4, for this reason.
+        VertexAttribute(VertexAttributes.Usage.ColorPacked, 4, "a_color")
     )
 
     /** Bytes per vertex as computed by libGDX for [newAttributes]. */
