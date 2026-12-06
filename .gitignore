@@ -1,0 +1,19 @@
+# Build outputs
+.gradle/
+build/
+*/build/
+
+# Local config / secrets — never commit
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# libGDX Android natives are extracted from the gdx-platform jars at build
+# time by the copyAndroidNatives task (see android/build.gradle).
+android/src/main/jniLibs/
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store

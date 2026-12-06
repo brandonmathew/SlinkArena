@@ -1,0 +1,345 @@
+package com.makoallc.slinkarena
+
+import com.badlogic.gdx.ApplicationAdapter
+import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.graphics.GL20
+import com.badlogic.gdx.graphics.Mesh
+import com.badlogic.gdx.graphics.OrthographicCamera
+import com.badlogic.gdx.graphics.VertexAttribute
+import com.badlogic.gdx.graphics.VertexAttributes
+import com.badlogic.gdx.graphics.g2d.BitmapFont
+import com.badlogic.gdx.graphics.g2d.SpriteBatch
+import com.badlogic.gdx.graphics.glutils.ShaderProgram
+import com.makoallc.slinkarena.core.GameConfig
+import com.makoallc.slinkarena.core.Pt
+import com.makoallc.slinkarena.core.TrailSampler
+import com.makoallc.slinkarena.core.TubeGeometry
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * STAGE 0 PERFORMANCE SPIKE — not gameplay.
+ *
+ * Renders 41 fake full-length snakes as smooth-tube geometry (triangle
+ * strips built from trails by core's [TubeGeometry], never per-segment
+ * sprites) plus 3,500 pellets as one batched mesh, with the follow/zoom
+ * camera centred on snake #0 and an on-screen FPS counter. Purpose: prove
+ * on Brandon's phone whether this rendering approach holds ~60 fps at what
+ * will be Medium settings, before Stage 1 builds gameplay on top of it.
+ * Fake snakes just wander and avoid the border; there is no steering,
+ * eating, or combat here.
+ */
+class SpikeGame : ApplicationAdapter() {
+
+    private class FakeSnake(
+        val trail: TrailSampler,
+        var headingDeg: Float,
+        val lengthPoints: Int,
+        val colorPacked: Float,
+        val phase: Float
+    )
+
+    private lateinit var shader: ShaderProgram
+    private lateinit var camera: OrthographicCamera
+    private lateinit var batch: SpriteBatch
+    private lateinit var font: BitmapFont
+
+    private val snakes = ArrayList<FakeSnake>()
+    private val snakeMeshes = ArrayList<Mesh>()
+    private lateinit var pelletMesh: Mesh
+    private lateinit var borderMesh: Mesh
+    private lateinit var gridMesh: Mesh
+
+    private val stripScratch = FloatArray(MAX_TRAIL_POINTS * 4)
+    private val vertScratch = FloatArray(MAX_TRAIL_POINTS * 2 * 3)
+
+    private var elapsed = 0f
+    private var fpsTimer = 0f
+    private var logTimer = 0f
+    private var displayFps = 0
+
+    private val palette = listOf(
+        Color(0.95f, 0.3f, 0.3f, 1f), Color(0.3f, 0.85f, 0.35f, 1f),
+        Color(0.3f, 0.55f, 0.95f, 1f), Color(0.95f, 0.8f, 0.25f, 1f),
+        Color(0.8f, 0.4f, 0.95f, 1f), Color(0.25f, 0.9f, 0.9f, 1f),
+        Color(0.95f, 0.55f, 0.2f, 1f), Color(0.9f, 0.4f, 0.7f, 1f)
+    )
+
+    override fun create() {
+        ShaderProgram.pedantic = false
+        shader = ShaderProgram(VERT, FRAG)
+        check(shader.isCompiled) { "spike shader failed: ${shader.log}" }
+        camera = OrthographicCamera()
+        batch = SpriteBatch()
+        font = BitmapFont().apply { data.setScale(2f) }
+
+        val rng = Random(1234567)
+        // 41 fake snakes with a length spread like a lived-in arena (plan §11).
+        for (i in 0 until GameConfig.BOT_COUNT + 1) {
+            val lengthPoints = when {
+                i == 0 -> GameConfig.START_LENGTH_POINTS
+                i < 8 -> rng.nextInt(20, 41)
+                i < 28 -> rng.nextInt(150, 501)
+                i < 38 -> rng.nextInt(600, 1201)
+                else -> rng.nextInt(1500, 2201)
+            }
+            val angle = rng.nextFloat() * Math.PI * 2
+            val radius = kotlin.math.sqrt(rng.nextFloat().toDouble()).toFloat() * GameConfig.ARENA_RADIUS * 0.6f
+            val start = Pt((cos(angle) * radius).toFloat(), (sin(angle) * radius).toFloat())
+            val heading = rng.nextFloat() * 360f
+            val body = minOf(GameConfig.bodyUnitsForLength(lengthPoints), MAX_BODY_UNITS)
+            val trail = TrailSampler(TRAIL_SPACING, start, heading, body)
+            val color = palette[i % palette.size]
+            snakes.add(FakeSnake(trail, heading, lengthPoints, color.toFloatBits(), rng.nextFloat() * 10f))
+            snakeMeshes.add(newStripMesh())
+        }
+
+        pelletMesh = buildPelletMesh(rng)
+        borderMesh = buildBorderMesh()
+        gridMesh = Mesh(
+            true, 1024, 0,
+            VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"),
+            VertexAttribute(VertexAttributes.Usage.ColorPacked, 1, "a_color")
+        )
+        AppLogger.log("Spike", "spike created: ${snakes.size} snakes, ${GameConfig.STEADY_PELLET_COUNT} pellets")
+    }
+
+    private fun newStripMesh(): Mesh {
+        val mesh = Mesh(
+            true, MAX_TRAIL_POINTS * 2, (MAX_TRAIL_POINTS - 1) * 6,
+            VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"),
+            VertexAttribute(VertexAttributes.Usage.ColorPacked, 1, "a_color")
+        )
+        // Indices depend only on point count order, so the max set works for
+        // any shorter strip as long as we cap the draw count.
+        mesh.setIndices(TubeGeometry.buildIndices(MAX_TRAIL_POINTS))
+        return mesh
+    }
+
+    private fun buildPelletMesh(rng: Random): Mesh {
+        val count = GameConfig.STEADY_PELLET_COUNT
+        val verts = FloatArray(count * 4 * 3)
+        val idx = ShortArray(count * 6)
+        val half = 5f
+        var v = 0
+        var k = 0
+        for (i in 0 until count) {
+            val angle = rng.nextFloat() * Math.PI * 2
+            val radius = kotlin.math.sqrt(rng.nextFloat().toDouble()).toFloat() * GameConfig.ARENA_RADIUS * 0.98f
+            val cx = (cos(angle) * radius).toFloat()
+            val cy = (sin(angle) * radius).toFloat()
+            val c = palette[rng.nextInt(palette.size)]
+            val dim = Color(c.r, c.g, c.b, 0.85f).toFloatBits()
+            val base = (i * 4).toShort()
+            verts[v++] = cx - half; verts[v++] = cy - half; verts[v++] = dim
+            verts[v++] = cx + half; verts[v++] = cy - half; verts[v++] = dim
+            verts[v++] = cx + half; verts[v++] = cy + half; verts[v++] = dim
+            verts[v++] = cx - half; verts[v++] = cy + half; verts[v++] = dim
+            idx[k++] = base; idx[k++] = (base + 1).toShort(); idx[k++] = (base + 2).toShort()
+            idx[k++] = base; idx[k++] = (base + 2).toShort(); idx[k++] = (base + 3).toShort()
+        }
+        val mesh = Mesh(
+            true, count * 4, count * 6,
+            VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"),
+            VertexAttribute(VertexAttributes.Usage.ColorPacked, 1, "a_color")
+        )
+        mesh.setVertices(verts)
+        mesh.setIndices(idx)
+        return mesh
+    }
+
+    private fun buildBorderMesh(): Mesh {
+        val segments = 160
+        val verts = FloatArray((segments + 1) * 3)
+        val color = Color(1f, 0.25f, 0.15f, 1f).toFloatBits()
+        var v = 0
+        for (i in 0..segments) {
+            val a = i.toFloat() / segments * Math.PI * 2
+            verts[v++] = (cos(a) * GameConfig.ARENA_RADIUS).toFloat()
+            verts[v++] = (sin(a) * GameConfig.ARENA_RADIUS).toFloat()
+            verts[v++] = color
+        }
+        val mesh = Mesh(
+            true, segments + 1, 0,
+            VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"),
+            VertexAttribute(VertexAttributes.Usage.ColorPacked, 1, "a_color")
+        )
+        mesh.setVertices(verts)
+        return mesh
+    }
+
+    override fun resize(width: Int, height: Int) {
+        camera.viewportWidth = GameConfig.START_VIEW_WIDTH
+        camera.viewportHeight = GameConfig.START_VIEW_WIDTH * height / width
+        camera.update()
+    }
+
+    override fun render() {
+        val dt = minOf(Gdx.graphics.deltaTime, 0.05f)
+        elapsed += dt
+
+        updateSnakes(dt)
+        updateCamera()
+
+        Gdx.gl.glClearColor(0.05f, 0.07f, 0.12f, 1f)
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
+        Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+
+        shader.bind()
+        shader.setUniformMatrix("u_projTrans", camera.combined)
+
+        drawGrid()
+        pelletMesh.render(shader, GL20.GL_TRIANGLES)
+        for (i in snakes.indices) drawSnake(i)
+        Gdx.gl.glLineWidth(3f)
+        borderMesh.render(shader, GL20.GL_LINE_STRIP)
+        Gdx.gl.glLineWidth(1f)
+
+        fpsTimer += dt
+        logTimer += dt
+        if (fpsTimer >= 0.5f) {
+            displayFps = Gdx.graphics.framesPerSecond
+            fpsTimer = 0f
+        }
+        if (logTimer >= 5f) {
+            logTimer = 0f
+            AppLogger.log(
+                "Spike",
+                "fps=$displayFps viewWidth=${camera.viewportWidth.toInt()} snakes=${snakes.size} pellets=${GameConfig.STEADY_PELLET_COUNT}"
+            )
+        }
+
+        batch.begin()
+        font.draw(
+            batch,
+            "SPIKE  FPS: $displayFps\n41 tube snakes + ${GameConfig.STEADY_PELLET_COUNT} pellets",
+            16f, Gdx.graphics.height - 16f
+        )
+        batch.end()
+    }
+
+    private fun updateSnakes(dt: Float) {
+        for ((index, snake) in snakes.withIndex()) {
+            // Wander, and steer back toward the centre when near the border.
+            val head = snake.trail.head
+            val distFromCentre = kotlin.math.hypot(head.x.toDouble(), head.y.toDouble()).toFloat()
+            var turn = sin(elapsed * 0.4f + snake.phase) * 30f
+            if (distFromCentre > GameConfig.ARENA_RADIUS * 0.72f) {
+                val toCentre = Math.toDegrees(kotlin.math.atan2(-head.y.toDouble(), -head.x.toDouble())).toFloat()
+                var diff = (toCentre - snake.headingDeg + 540f) % 360f - 180f
+                turn = diff.coerceIn(-1f, 1f) * GameConfig.turnRateForLength(snake.lengthPoints)
+            }
+            val maxTurnRate = GameConfig.turnRateForLength(snake.lengthPoints)
+            snake.headingDeg += turn.coerceIn(-maxTurnRate, maxTurnRate) * dt
+
+            val rad = Math.toRadians(snake.headingDeg.toDouble())
+            val newHead = Pt(
+                head.x + (cos(rad) * GameConfig.SNAKE_SPEED * dt).toFloat(),
+                head.y + (sin(rad) * GameConfig.SNAKE_SPEED * dt).toFloat()
+            )
+            snake.trail.advance(newHead)
+
+            // Snake #0 slowly grows and resets so the camera zoom-out (Q14)
+            // can be watched end to end.
+            if (index == 0) {
+                val grown = GameConfig.START_LENGTH_POINTS +
+                    ((elapsed * 8f) % 2200).toInt()
+                snake.trail.setBodyLength(
+                    minOf(GameConfig.bodyUnitsForLength(grown), MAX_BODY_UNITS)
+                )
+            }
+        }
+    }
+
+    private fun updateCamera() {
+        val hero = snakes[0]
+        // Hero length mirrors the growth cycle in updateSnakes.
+        val heroLength = GameConfig.START_LENGTH_POINTS + ((elapsed * 8f) % 2200).toInt()
+        val aspect = camera.viewportHeight / camera.viewportWidth
+        camera.viewportWidth = GameConfig.viewWidthForLength(heroLength)
+        camera.viewportHeight = camera.viewportWidth * aspect
+        camera.position.set(hero.trail.head.x, hero.trail.head.y, 0f)
+        camera.update()
+    }
+
+    private fun drawGrid() {
+        val spacing = 200f
+        val halfW = camera.viewportWidth / 2
+        val halfH = camera.viewportHeight / 2
+        val cx = camera.position.x
+        val cy = camera.position.y
+        val color = Color(1f, 1f, 1f, 0.05f).toFloatBits()
+        val verts = FloatArray(1024 * 3)
+        var v = 0
+        var x = (kotlin.math.floor((cx - halfW) / spacing) * spacing)
+        while (x <= cx + halfW && v < verts.size - 12) {
+            verts[v++] = x; verts[v++] = cy - halfH; verts[v++] = color
+            verts[v++] = x; verts[v++] = cy + halfH; verts[v++] = color
+            x += spacing
+        }
+        var y = (kotlin.math.floor((cy - halfH) / spacing) * spacing)
+        while (y <= cy + halfH && v < verts.size - 12) {
+            verts[v++] = cx - halfW; verts[v++] = y; verts[v++] = color
+            verts[v++] = cx + halfW; verts[v++] = y; verts[v++] = color
+            y += spacing
+        }
+        gridMesh.setVertices(verts, 0, v)
+        gridMesh.render(shader, GL20.GL_LINES, 0, v / 3)
+    }
+
+    private fun drawSnake(index: Int) {
+        val snake = snakes[index]
+        val points = snake.trail.points
+        val n = minOf(points.size, MAX_TRAIL_POINTS)
+        if (n < 2) return
+        val halfWidth = GameConfig.thicknessForLength(snake.lengthPoints) / 2f
+        val strip = TubeGeometry.buildStrip(points.subList(0, n), halfWidth, halfWidth * 0.55f)
+        strip.copyInto(stripScratch)
+        var v = 0
+        for (i in 0 until n * 2) {
+            vertScratch[v++] = stripScratch[i * 2]
+            vertScratch[v++] = stripScratch[i * 2 + 1]
+            vertScratch[v++] = snake.colorPacked
+        }
+        val mesh = snakeMeshes[index]
+        mesh.setVertices(vertScratch, 0, v)
+        mesh.render(shader, GL20.GL_TRIANGLES, 0, (n - 1) * 6)
+    }
+
+    override fun dispose() {
+        snakeMeshes.forEach { it.dispose() }
+        pelletMesh.dispose()
+        borderMesh.dispose()
+        gridMesh.dispose()
+        shader.dispose()
+        batch.dispose()
+        font.dispose()
+    }
+
+    companion object {
+        private const val TRAIL_SPACING = 14f
+        private const val MAX_TRAIL_POINTS = 768
+        private const val MAX_BODY_UNITS = 9000f
+
+        private const val VERT = """
+            attribute vec4 a_position;
+            attribute vec4 a_color;
+            uniform mat4 u_projTrans;
+            varying vec4 v_color;
+            void main() {
+                v_color = a_color;
+                gl_Position = u_projTrans * a_position;
+            }
+        """
+        private const val FRAG = """
+            precision mediump float;
+            varying vec4 v_color;
+            void main() {
+                gl_FragColor = v_color;
+            }
+        """
+    }
+}
