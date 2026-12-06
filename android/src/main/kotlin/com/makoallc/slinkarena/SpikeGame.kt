@@ -37,7 +37,9 @@ class SpikeGame : ApplicationAdapter() {
         var headingDeg: Float,
         val lengthPoints: Int,
         val colorPacked: Float,
-        val phase: Float
+        val phase: Float,
+        val wanderStrength: Float,
+        val wanderRate: Float
     )
 
     private lateinit var shader: ShaderProgram
@@ -51,8 +53,8 @@ class SpikeGame : ApplicationAdapter() {
     private lateinit var borderMesh: Mesh
     private lateinit var gridMesh: Mesh
 
-    private val stripScratch = FloatArray(MAX_TRAIL_POINTS * 4)
-    private val vertScratch = FloatArray(MAX_TRAIL_POINTS * 2 * 3)
+    private val stripScratch = FloatArray(MAX_SMOOTH_POINTS * 4)
+    private val vertScratch = FloatArray(MAX_SMOOTH_POINTS * 2 * 3)
 
     private var elapsed = 0f
     private var fpsTimer = 0f
@@ -89,9 +91,24 @@ class SpikeGame : ApplicationAdapter() {
             val start = Pt((cos(angle) * radius).toFloat(), (sin(angle) * radius).toFloat())
             val heading = rng.nextFloat() * 360f
             val body = minOf(GameConfig.bodyUnitsForLength(lengthPoints), MAX_BODY_UNITS)
-            val trail = TrailSampler(TRAIL_SPACING, start, heading, body)
+            // Start already bent in a gentle S whose shape varies per snake
+            // (beta.2 started every trail perfectly straight, so the big
+            // snakes showed as straight rulers for the first minute).
+            val bendAmp = 35f + rng.nextFloat() * 30f // 35..65 degrees
+            val bendWavelength = 1800f + rng.nextFloat() * 1400f // world units
+            val bendPhase = rng.nextFloat() * (Math.PI * 2).toFloat()
+            val trail = TrailSampler(TRAIL_SPACING, start, heading, body) { d ->
+                bendAmp * sin(d / bendWavelength * (Math.PI * 2).toFloat() + bendPhase)
+            }
             val color = palette[i % palette.size]
-            snakes.add(FakeSnake(trail, heading, lengthPoints, color.toFloatBits(), rng.nextFloat() * 10f))
+            snakes.add(
+                FakeSnake(
+                    trail, heading, lengthPoints, color.toFloatBits(),
+                    phase = rng.nextFloat() * 10f,
+                    wanderStrength = 0.7f + rng.nextFloat() * 0.3f,
+                    wanderRate = 0.25f + rng.nextFloat() * 0.3f
+                )
+            )
             snakeMeshes.add(newStripMesh())
         }
 
@@ -105,13 +122,19 @@ class SpikeGame : ApplicationAdapter() {
     }
 
     private fun newStripMesh(): Mesh {
+        // Sized for the SMOOTHED strip: at most MAX_SMOOTH_POINTS centreline
+        // points (see drawSnake), 2 vertices each. TubeGeometry's count
+        // formula bounds the smoothed output to exactly this, and
+        // VertexFormatTest asserts the resulting buffer capacity in CI —
+        // the beta.1 crash class (data larger than the mesh buffer) must
+        // not come back through the smoothing's extra vertices.
         val mesh = Mesh(
-            true, MAX_TRAIL_POINTS * 2, (MAX_TRAIL_POINTS - 1) * 6,
+            true, MAX_SMOOTH_POINTS * 2, (MAX_SMOOTH_POINTS - 1) * 6,
             *VertexFormat.newAttributes()
         )
         // Indices depend only on point count order, so the max set works for
         // any shorter strip as long as we cap the draw count.
-        mesh.setIndices(TubeGeometry.buildIndices(MAX_TRAIL_POINTS))
+        mesh.setIndices(TubeGeometry.buildIndices(MAX_SMOOTH_POINTS))
         return mesh
     }
 
@@ -218,16 +241,23 @@ class SpikeGame : ApplicationAdapter() {
 
     private fun updateSnakes(dt: Float) {
         for ((index, snake) in snakes.withIndex()) {
-            // Wander, and steer back toward the centre when near the border.
+            // Wander in continuous S-curves, and steer back toward the
+            // centre when near the border. The wander uses most of the turn
+            // rate the game's own rules allow this snake's length
+            // (GameConfig.turnRateForLength, floored at 60°/s) — beta.2 used
+            // a flat ±30°/s for every snake, far under the allowance, so
+            // bodies barely bent. The coerceIn below guarantees the rule
+            // rate is never exceeded.
             val head = snake.trail.head
             val distFromCentre = kotlin.math.hypot(head.x.toDouble(), head.y.toDouble()).toFloat()
-            var turn = sin(elapsed * 0.4f + snake.phase) * 30f
+            val maxTurnRate = GameConfig.turnRateForLength(snake.lengthPoints)
+            var turn = sin(elapsed * snake.wanderRate + snake.phase) *
+                maxTurnRate * snake.wanderStrength
             if (distFromCentre > GameConfig.ARENA_RADIUS * 0.72f) {
                 val toCentre = Math.toDegrees(kotlin.math.atan2(-head.y.toDouble(), -head.x.toDouble())).toFloat()
                 var diff = (toCentre - snake.headingDeg + 540f) % 360f - 180f
-                turn = diff.coerceIn(-1f, 1f) * GameConfig.turnRateForLength(snake.lengthPoints)
+                turn = diff.coerceIn(-1f, 1f) * maxTurnRate
             }
-            val maxTurnRate = GameConfig.turnRateForLength(snake.lengthPoints)
             snake.headingDeg += turn.coerceIn(-maxTurnRate, maxTurnRate) * dt
 
             val rad = Math.toRadians(snake.headingDeg.toDouble())
@@ -291,17 +321,27 @@ class SpikeGame : ApplicationAdapter() {
         val n = minOf(points.size, MAX_TRAIL_POINTS)
         if (n < 2) return
         val halfWidth = GameConfig.thicknessForLength(snake.lengthPoints) / 2f
-        val strip = TubeGeometry.buildStrip(points.subList(0, n), halfWidth, halfWidth * 0.55f)
+        // Smooth the centreline through the trail points (Catmull-Rom in
+        // core) so turns render as flowing curves, not joined straight
+        // segments. smoothPoints caps its output at MAX_SMOOTH_POINTS,
+        // which is exactly what the mesh and scratch buffers are sized
+        // for, so the uploaded vertex count can never exceed capacity.
+        val smoothed = TubeGeometry.smoothPoints(
+            points.subList(0, n), SMOOTH_SUBDIVISIONS, MAX_SMOOTH_POINTS
+        )
+        val m = smoothed.size
+        if (m < 2) return
+        val strip = TubeGeometry.buildStrip(smoothed, halfWidth, halfWidth * 0.55f)
         strip.copyInto(stripScratch)
         var v = 0
-        for (i in 0 until n * 2) {
+        for (i in 0 until m * 2) {
             vertScratch[v++] = stripScratch[i * 2]
             vertScratch[v++] = stripScratch[i * 2 + 1]
             vertScratch[v++] = snake.colorPacked
         }
         val mesh = snakeMeshes[index]
         mesh.setVertices(vertScratch, 0, v)
-        mesh.render(shader, GL20.GL_TRIANGLES, 0, (n - 1) * 6)
+        mesh.render(shader, GL20.GL_TRIANGLES, 0, (m - 1) * 6)
     }
 
     override fun dispose() {
@@ -317,6 +357,12 @@ class SpikeGame : ApplicationAdapter() {
     companion object {
         private const val TRAIL_SPACING = 14f
         private const val MAX_TRAIL_POINTS = 768
+        private const val SMOOTH_SUBDIVISIONS = 2
+        // Exact maximum smoothed centreline size, from TubeGeometry's
+        // formula: (768 - 1) * 2 + 1 = 1,535 points. Snake meshes and
+        // scratch buffers are sized to this — never upload more.
+        private const val MAX_SMOOTH_POINTS =
+            (MAX_TRAIL_POINTS - 1) * SMOOTH_SUBDIVISIONS + 1
         private const val MAX_BODY_UNITS = 9000f
 
         private const val VERT = """

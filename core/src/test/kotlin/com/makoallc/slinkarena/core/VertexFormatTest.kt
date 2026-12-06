@@ -36,8 +36,9 @@ class VertexFormatTest {
     @Test
     fun bufferCapacityCoversFloatDataForEverySpikeMesh() {
         // maxVertices of every mesh in SpikeGame: border 160+1, grid 1024,
-        // snake strip MAX_TRAIL_POINTS(768)*2, pellets STEADY_PELLET_COUNT*4.
-        for (maxVertices in listOf(161, 1024, 768 * 2, GameConfig.STEADY_PELLET_COUNT * 4)) {
+        // snake strip MAX_SMOOTH_POINTS(1535)*2, pellets
+        // STEADY_PELLET_COUNT*4.
+        for (maxVertices in listOf(161, 1024, 1535 * 2, GameConfig.STEADY_PELLET_COUNT * 4)) {
             assertTrue(
                 "capacity ${VertexFormat.bufferCapacityBytes(maxVertices)} < " +
                     "data ${VertexFormat.dataBytes(maxVertices)} for $maxVertices verts",
@@ -50,5 +51,39 @@ class VertexFormatTest {
         // With a correct format the capacity is exactly the data size.
         assertEquals(168_000, VertexFormat.dataBytes(GameConfig.STEADY_PELLET_COUNT * 4))
         assertEquals(168_000, VertexFormat.bufferCapacityBytes(GameConfig.STEADY_PELLET_COUNT * 4))
+    }
+
+    @Test
+    fun bufferCapacityCoversSmoothedSnakeMeshAtMaximum() {
+        // Beta.3 guardrail: Catmull-Rom smoothing multiplies the snake
+        // strip's vertex count. SpikeGame caps trail points at
+        // MAX_TRAIL_POINTS (768), smooths at SMOOTH_SUBDIVISIONS (2), and
+        // sizes each snake mesh for the resulting maximum centreline —
+        // TubeGeometry.smoothedPointCount(768, 2) = 1,535 points = 3,070
+        // vertices. The mesh capacity at that size must cover the float
+        // data actually uploaded, or Mesh.setVertices throws the beta.1
+        // crash again on the smoothed pipeline.
+        val maxSmoothedPoints = TubeGeometry.smoothedPointCount(768, 2)
+        assertEquals(1535, maxSmoothedPoints)
+        val maxVertices = maxSmoothedPoints * 2
+        assertTrue(
+            "capacity ${VertexFormat.bufferCapacityBytes(maxVertices)} < " +
+                "data ${VertexFormat.dataBytes(maxVertices)}",
+            VertexFormat.bufferCapacityBytes(maxVertices) >=
+                VertexFormat.dataBytes(maxVertices)
+        )
+        assertEquals(
+            VertexFormat.dataBytes(maxVertices),
+            VertexFormat.bufferCapacityBytes(maxVertices)
+        )
+        // The smoothing itself must never emit more than the mesh holds:
+        // a maximum-size jagged trail smoothed with the spike's cap stays
+        // within the point budget.
+        val maxTrail = (0 until 768).map { Pt(it * 14f, (it % 5) * 3f) }
+        val smoothed = TubeGeometry.smoothPoints(maxTrail, 2, maxSmoothedPoints)
+        assertTrue(
+            "smoothed ${smoothed.size} > $maxSmoothedPoints",
+            smoothed.size <= maxSmoothedPoints
+        )
     }
 }
