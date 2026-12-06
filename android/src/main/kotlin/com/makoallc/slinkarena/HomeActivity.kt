@@ -45,8 +45,17 @@ class HomeActivity : Activity() {
             gravity = Gravity.CENTER
         })
         root.addView(TextView(this).apply {
-            text = "Stage 0 scaffold — v${BuildConfig.VERSION_NAME}\nLog: ${AppLogger.logFilePath()}"
+            text = "Stage 1 playable core — v${BuildConfig.VERSION_NAME}\nLog: ${AppLogger.logFilePath()}"
             gravity = Gravity.CENTER
+        })
+
+        root.addView(Button(this).apply {
+            text = "Play"
+            textSize = 22f
+            setOnClickListener {
+                AppLogger.log("Home", "opening game (Stage 1)")
+                startActivity(Intent(this@HomeActivity, GameActivity::class.java))
+            }
         })
 
         root.addView(Button(this).apply {
