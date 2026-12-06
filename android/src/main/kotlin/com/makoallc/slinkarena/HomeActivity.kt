@@ -90,6 +90,9 @@ class HomeActivity : Activity() {
             })
         }
 
+        // Keep all content clear of the status/nav bars (edge-to-edge
+        // window, targetSdk 36): insets become extra root padding.
+        SystemBars.addPadding(root)
         setContentView(root)
     }
 

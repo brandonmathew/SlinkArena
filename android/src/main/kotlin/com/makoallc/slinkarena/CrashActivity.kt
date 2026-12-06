@@ -36,6 +36,9 @@ class CrashActivity : Activity() {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             )
         })
+        // Keep all content clear of the status/nav bars (edge-to-edge
+        // window, targetSdk 36): insets become extra root padding.
+        SystemBars.addPadding(root)
         root.addView(Button(this).apply {
             text = "Restart App"
             setOnClickListener {
