@@ -60,6 +60,11 @@ class SpikeGame : ApplicationAdapter() {
     private var fpsTimer = 0f
     private var logTimer = 0f
     private var displayFps = 0
+    // Current GL surface height in pixels, tracked in resize(). The HUD
+    // is positioned from this — the same surface size the batch
+    // projection is set from in resize() — never from a live value that
+    // could disagree with the projection.
+    private var surfaceHeight = 0
 
     private val palette = listOf(
         Color(0.95f, 0.3f, 0.3f, 1f), Color(0.3f, 0.85f, 0.35f, 1f),
@@ -192,6 +197,19 @@ class SpikeGame : ApplicationAdapter() {
         camera.viewportWidth = GameConfig.START_VIEW_WIDTH
         camera.viewportHeight = GameConfig.START_VIEW_WIDTH * height / width
         camera.update()
+        // Keep the HUD batch in the same coordinate system as the surface.
+        // A SpriteBatch's projection is set ONCE, in its constructor, from
+        // whatever size Gdx.graphics reported when create() ran, while the
+        // HUD draw below was positioned from the LIVE surface height every
+        // frame. After any surface size change — rotation (this activity
+        // is fullSensor; configChanges means resize() without recreation)
+        // or the system-bar margins landing after the first surface — the
+        // two disagree and the text lands off screen: Brandon's beta.3
+        // phone finding (first HUD line gone, second half-clipped).
+        // Re-sync the projection from the same (width, height) the camera
+        // gets, on every resize, and draw from the tracked height.
+        batch.projectionMatrix.setToOrtho2D(0f, 0f, width.toFloat(), height.toFloat())
+        surfaceHeight = height
     }
 
     override fun render() {
@@ -231,10 +249,17 @@ class SpikeGame : ApplicationAdapter() {
         }
 
         batch.begin()
+        // font.draw's y is the TOP of the first line's line box (libGDX
+        // BitmapFont/GlyphLayout semantics; the built-in lsans-15 font at
+        // scale 2 puts capitals 4 px below the line-box top and the
+        // second line's box 36 px below the first). Drawing the line box
+        // HUD_MARGIN below the tracked surface top therefore puts both
+        // lines fully inside the visible area with a clear margin, in
+        // portrait and landscape alike.
         font.draw(
             batch,
             "SPIKE  FPS: $displayFps\n41 tube snakes + ${GameConfig.STEADY_PELLET_COUNT} pellets",
-            16f, Gdx.graphics.height - 16f
+            HUD_MARGIN, surfaceHeight - HUD_MARGIN
         )
         batch.end()
     }
@@ -355,6 +380,8 @@ class SpikeGame : ApplicationAdapter() {
     }
 
     companion object {
+        // HUD inset from the top/left edges of the surface, in pixels.
+        private const val HUD_MARGIN = 24f
         private const val TRAIL_SPACING = 14f
         private const val MAX_TRAIL_POINTS = 768
         private const val SMOOTH_SUBDIVISIONS = 2
