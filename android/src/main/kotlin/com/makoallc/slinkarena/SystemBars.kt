@@ -3,7 +3,6 @@ package com.makoallc.slinkarena
 import android.content.res.Configuration
 import android.os.Build
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowInsets
 
 /**
@@ -11,9 +10,20 @@ import android.view.WindowInsets
  *
  * Beta.1 phone-test finding: with targetSdk 36 the window is laid out
  * edge-to-edge, and no screen handled window insets, so the navigation
- * bar sat over the content on every screen. These helpers apply the
- * system-bar insets to a screen's root view so nothing is drawn under
- * the bars. Plain platform APIs only — no new dependencies.
+ * bar sat over the content on every screen.
+ *
+ * Two shapes, by screen kind:
+ * - Native screens (home, crash): [addPadding] pushes their layout
+ *   content inside the safe area with padding.
+ * - The libGDX spike: the GL view stays FULL-BLEED — it fills the whole
+ *   window and the game world renders to every edge, behind the
+ *   transparent bars (beta.6 pushed the whole view inside the bars with
+ *   layout margins, which fixed the HUD text but left a dead band where
+ *   the world stopped drawing; Brandon rejected that trade). Only the
+ *   HUD needs the safe area, so [trackSafeInsets] reports the tracked
+ *   inset values to the game and the game offsets just its HUD.
+ *
+ * Plain platform APIs only — no new dependencies.
  */
 object SystemBars {
 
@@ -47,38 +57,32 @@ object SystemBars {
     }
 
     /**
-     * Adds the system-bar insets on top of [view]'s existing layout
-     * margins. For the libGDX GL view: margins genuinely shrink the
-     * surface inside its parent frame, so OpenGL only renders in the
-     * area between the bars (padding on a GL surface would be ignored
-     * by the renderer).
+     * Tracks the safe-area insets reported to [view] and hands each
+     * update to [onInsets] as (left, top, right, bottom) pixels. The
+     * view itself is NOT moved or shrunk — the caller decides what the
+     * values mean (the spike leaves its GL view full-bleed and offsets
+     * only its HUD by them).
+     *
+     * Top-inset stability (beta.6, proven on Brandon's SM-S931U /
+     * Android 17 by the beta.5 diagnostic log): the spike window's
+     * insets dispatch is unreliable for the TOP side only — the first
+     * dispatch reports the true status-bar inset (103), then nearly
+     * every later dispatch reports top=0, and the correct value
+     * reappears only sporadically (once after ~23 s and several
+     * rotations). Left/right/bottom were stable in every dispatch, so
+     * ONLY the top is stabilised: once a larger top inset has been seen
+     * for the current orientation, a later smaller/zero one must not
+     * shrink the tracked value back. The tracker is keyed to the
+     * configuration orientation read at each dispatch and reset the
+     * moment it changes (SpikeActivity handles orientation via
+     * configChanges, so this listener survives rotation and the
+     * configuration it reads is already the new orientation when
+     * post-rotation insets are dispatched) — a portrait value can
+     * therefore never leak into landscape or vice versa; at worst one
+     * mid-rotation dispatch uses the old orientation's max and the next
+     * dispatch corrects it.
      */
-    fun addMargins(view: View) {
-        val initial = view.layoutParams as? ViewGroup.MarginLayoutParams ?: return
-        val baseLeft = initial.leftMargin
-        val baseTop = initial.topMargin
-        val baseRight = initial.rightMargin
-        val baseBottom = initial.bottomMargin
-        // Beta.6 fix — top-inset stability. Brandon's beta.5 device log
-        // (SM-S931U, Android 17) proved the spike window's insets dispatch
-        // is unreliable for the TOP side only: the first dispatch reports
-        // the true status-bar inset (103), then nearly every later
-        // dispatch reports top=0, which reset the top margin to 0 and left
-        // the GL surface (and the HUD drawn on it) under the status bar
-        // indefinitely — the correct value reappeared only sporadically
-        // (once after ~23 s and several rotations). Left/right/bottom
-        // were stable in every dispatch, so ONLY the top is stabilised:
-        // once a larger top inset has been seen for the current
-        // orientation, a later smaller/zero one must not shrink the top
-        // margin back. The tracker is keyed to the configuration
-        // orientation read at each dispatch and reset the moment it
-        // changes (SpikeActivity handles orientation via configChanges,
-        // so this listener survives rotation and the configuration it
-        // reads is already the new orientation when post-rotation insets
-        // are dispatched) — a portrait value can therefore never leak
-        // into landscape or vice versa; at worst one mid-rotation
-        // dispatch uses the old orientation's max and the next dispatch
-        // corrects it.
+    fun trackSafeInsets(view: View, onInsets: (left: Int, top: Int, right: Int, bottom: Int) -> Unit) {
         var trackedOrientation = Configuration.ORIENTATION_UNDEFINED
         var maxTopInset = 0
         view.setOnApplyWindowInsetsListener { v, insets ->
@@ -87,28 +91,22 @@ object SystemBars {
             if (orientation != trackedOrientation) {
                 AppLogger.log(
                     "Diag",
-                    "SystemBars.addMargins orientation $trackedOrientation -> $orientation:" +
+                    "SystemBars.trackSafeInsets orientation $trackedOrientation -> $orientation:" +
                         " top-inset tracker reset"
                 )
                 trackedOrientation = orientation
                 maxTopInset = 0
             }
             if (bars[1] > maxTopInset) maxTopInset = bars[1]
-            val lp = v.layoutParams as ViewGroup.MarginLayoutParams
-            lp.setMargins(
-                baseLeft + bars[0], baseTop + maxTopInset,
-                baseRight + bars[2], baseBottom + bars[3]
-            )
-            v.layoutParams = lp
-            // Beta.5 diagnostics: what insets did this device actually
-            // report for the GL view, and what margins did they produce?
-            // (Log only — the beta.4 HUD investigation needs the real
-            // on-device numbers.)
+            onInsets(bars[0], maxTopInset, bars[2], bars[3])
+            // Beta.5 diagnostics, kept in beta.7: the raw insets this
+            // device reported, and the tracked values handed on — the
+            // beta.7 device log is the verification that safeTop holds
+            // at the true value from the first frame.
             AppLogger.log(
                 "Diag",
-                "SystemBars.addMargins insets l=${bars[0]} t=${bars[1]} r=${bars[2]} b=${bars[3]}" +
-                    " -> margins l=${lp.leftMargin} t=${lp.topMargin}" +
-                    " r=${lp.rightMargin} b=${lp.bottomMargin}"
+                "SystemBars.trackSafeInsets insets l=${bars[0]} t=${bars[1]} r=${bars[2]} b=${bars[3]}" +
+                    " -> safe l=${bars[0]} t=$maxTopInset r=${bars[2]} b=${bars[3]}"
             )
             insets
         }

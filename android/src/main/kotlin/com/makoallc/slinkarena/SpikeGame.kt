@@ -66,6 +66,26 @@ class SpikeGame : ApplicationAdapter() {
     // projection is set from in resize() — never from a live value that
     // could disagree with the projection.
     private var surfaceHeight = 0
+
+    /** Safe-area insets in pixels, as handed over by SpikeActivity. */
+    private class SafeInsets(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+    // Written on the UI thread (window-insets dispatch), read on the
+    // render thread: an immutable holder behind a volatile reference, so
+    // a draw never sees a half-updated set. The surface itself is
+    // full-bleed (beta.7) — these insets offset ONLY the HUD.
+    @Volatile
+    private var safeInsets = SafeInsets(0, 0, 0, 0)
+
+    /**
+     * Receives the current safe-area insets from SpikeActivity (system
+     * bars + display cutout, top value stabilised per orientation by
+     * SystemBars.trackSafeInsets). Called on the UI thread whenever the
+     * insets dispatch fires.
+     */
+    fun setSafeInsets(left: Int, top: Int, right: Int, bottom: Int) {
+        safeInsets = SafeInsets(left, top, right, bottom)
+    }
     // Beta.5 diagnostics: last HUD size state logged, so the HUD draw
     // logs once on the first frame and again only when a value changes.
     private var lastHudDiag: String? = null
@@ -222,9 +242,9 @@ class SpikeGame : ApplicationAdapter() {
         // HUD draw below was positioned from the LIVE surface height every
         // frame. After any surface size change — rotation (this activity
         // is fullSensor; configChanges means resize() without recreation)
-        // or the system-bar margins landing after the first surface — the
-        // two disagree and the text lands off screen: Brandon's beta.3
-        // phone finding (first HUD line gone, second half-clipped).
+        // or the surface being recreated at a new size — the two disagree
+        // and the text lands off screen: Brandon's beta.3 phone finding
+        // (first HUD line gone, second half-clipped).
         // Re-sync the projection from the same (width, height) the camera
         // gets, on every resize, and draw from the tracked height.
         batch.projectionMatrix.setToOrtho2D(0f, 0f, width.toFloat(), height.toFloat())
@@ -268,20 +288,23 @@ class SpikeGame : ApplicationAdapter() {
             )
         }
 
-        // Beta.5 diagnostics: on the first HUD draw, and whenever any of
-        // these values change, log the size the HUD is positioned from
-        // (tracked surfaceHeight) against the live graphics size and the
-        // size implied by the batch projection actually in effect
-        // (ortho2D: scale = 2/size, translation = -1). This is the direct
-        // comparison the beta.4 HUD investigation needs: which size
-        // disagrees with which, and by how much.
+        // Beta.5 diagnostics, extended in beta.7: on the first HUD draw,
+        // and whenever any of these values change, log the size the HUD
+        // is positioned from (tracked surfaceHeight) against the live
+        // graphics size, the size implied by the batch projection
+        // actually in effect (ortho2D: scale = 2/size, translation = -1),
+        // and the safe insets the HUD is being offset by. The beta.7
+        // device log is the verification: full-window surface size with
+        // safeTop holding at the true status-bar value.
         val proj = batch.projectionMatrix.`val`
         val projScaleX = proj[Matrix4.M00]
         val projScaleY = proj[Matrix4.M11]
         val projImpliedW = if (projScaleX != 0f) (2f / projScaleX).toInt() else 0
         val projImpliedH = if (projScaleY != 0f) (2f / projScaleY).toInt() else 0
+        val insets = safeInsets
         val hudDiag = "graphics=${Gdx.graphics.width}x${Gdx.graphics.height}" +
             " surfaceHeight=$surfaceHeight" +
+            " safeInsets=${insets.left}/${insets.top}/${insets.right}/${insets.bottom}" +
             " projScale=$projScaleX/$projScaleY" +
             " projTrans=${proj[Matrix4.M03]}/${proj[Matrix4.M13]}" +
             " projImplied=${projImpliedW}x$projImpliedH"
@@ -291,17 +314,23 @@ class SpikeGame : ApplicationAdapter() {
         }
 
         batch.begin()
-        // font.draw's y is the TOP of the first line's line box (libGDX
-        // BitmapFont/GlyphLayout semantics; the built-in lsans-15 font at
-        // scale 2 puts capitals 4 px below the line-box top and the
-        // second line's box 36 px below the first). Drawing the line box
-        // HUD_MARGIN below the tracked surface top therefore puts both
-        // lines fully inside the visible area with a clear margin, in
-        // portrait and landscape alike.
+        // The surface is full-bleed (beta.7): the world renders to every
+        // edge of the window, behind the transparent system bars, and
+        // only this HUD is offset into the safe area. font.draw's y is
+        // the TOP of the first line's line box (libGDX BitmapFont/
+        // GlyphLayout semantics; the built-in lsans-15 font at scale 2
+        // puts capitals 4 px below the line-box top and the second
+        // line's box 36 px below the first). Placing the first line's
+        // box at (safeLeft + HUD_MARGIN, safeTop + HUD_MARGIN) from the
+        // surface's top-left therefore lands the text at the same
+        // on-screen position beta.6's view margins produced — first-line
+        // capitals safeTop + 28 px below the display top, second line
+        // 36 px lower — clear of the status bar in portrait and of the
+        // cutout in landscape, while the world draws underneath the bars.
         font.draw(
             batch,
             "SPIKE  FPS: $displayFps\n41 tube snakes + ${GameConfig.STEADY_PELLET_COUNT} pellets",
-            HUD_MARGIN, surfaceHeight - HUD_MARGIN
+            insets.left + HUD_MARGIN, surfaceHeight - insets.top - HUD_MARGIN
         )
         batch.end()
     }
@@ -422,7 +451,7 @@ class SpikeGame : ApplicationAdapter() {
     }
 
     companion object {
-        // HUD inset from the top/left edges of the surface, in pixels.
+        // HUD margin inside the safe area, from its top/left edges, in pixels.
         private const val HUD_MARGIN = 24f
         private const val TRAIL_SPACING = 14f
         private const val MAX_TRAIL_POINTS = 768
