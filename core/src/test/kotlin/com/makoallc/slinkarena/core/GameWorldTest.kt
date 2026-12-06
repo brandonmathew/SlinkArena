@@ -9,6 +9,7 @@ import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -20,13 +21,17 @@ import kotlin.math.sin
  */
 class GameWorldTest {
 
-    /** Steps [world] in 60 fps frames for [seconds] of game time. */
+    /**
+     * Steps [world] in 60 fps frames for [seconds] of game time. The
+     * frame count is computed, never accumulated: summing float 1/60 s
+     * undershoots, so an accumulating loop runs an extra frame (found
+     * by CI — a "2 s" run simulated 2.03 s and travelled 272 units
+     * instead of 270). All durations used here are exact multiples of
+     * a frame.
+     */
     private fun runFrames(world: GameWorld, seconds: Float, target: Float?) {
-        var t = 0f
-        while (t < seconds) {
-            world.update(FRAME_DT, target)
-            t += FRAME_DT
-        }
+        val frames = (seconds * 60f).roundToInt()
+        repeat(frames) { world.update(FRAME_DT, target) }
     }
 
     /** A fresh world past its countdown, playing, still heading east. */
@@ -75,10 +80,8 @@ class GameWorldTest {
         var previous = world.player.headingDeg
         var maxDeltaPerSecond = 0f
         // Steer at a target 180° away (the hardest possible turn) for 0.5 s.
-        var t = 0f
-        while (t < 0.5f) {
+        repeat(30) {
             world.update(FRAME_DT, 180f)
-            t += FRAME_DT
             val delta = abs(Snake.shortestArcDeg(world.player.headingDeg - previous))
             maxDeltaPerSecond = maxOf(maxDeltaPerSecond, delta / FRAME_DT)
             previous = world.player.headingDeg
