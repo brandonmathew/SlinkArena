@@ -23,20 +23,26 @@ class SpikeActivity : AndroidApplication() {
             useImmersiveMode = false
         }
         AppLogger.log("Spike", "starting performance spike")
-        initialize(SpikeGame(), config)
-        // Shrink the GL surface out from under the status/nav bars:
-        // system-bar insets become layout margins on the GL view itself
-        // (the view initialize() installed as the content view), so the
-        // renderer only draws in the area between the bars.
+        val game = SpikeGame()
+        initialize(game, config)
+        // The GL view stays FULL-BLEED: it fills the whole window and
+        // the game world renders to every edge, behind the transparent
+        // system bars. (Beta.2–beta.6 shrank the view inside the bars
+        // with layout margins; beta.6's phone test got the text right
+        // but left a dead band at the top where the world stopped
+        // drawing — Brandon rejected that trade.) Only the HUD needs
+        // the safe area, so the tracked insets are handed to the game
+        // and the game offsets just its HUD by them.
         val glView = (graphics as AndroidGraphics).view
-        SystemBars.addMargins(glView)
+        SystemBars.trackSafeInsets(glView) { l, t, r, b ->
+            game.setSafeInsets(l, t, r, b)
+        }
 
-        // --- Beta.5 diagnostics (log only, no behaviour change) ---
-        // The beta.4 HUD fix is in the code but the text still renders at
-        // the top edge on Brandon's phone, so the mechanism is not fully
-        // understood from source. Capture the real on-device numbers —
-        // window bounds vs decor size vs GL view size/margins — in the
-        // log file, where Brandon's diagnostics rule says they belong.
+        // --- Beta.5 diagnostics, kept in beta.7 (log only) ---
+        // Window bounds vs decor size vs GL view size: in beta.7 the GL
+        // view should lay out at the FULL window size (1080x2340 in
+        // portrait on Brandon's phone) with zero margins — the device
+        // log is the verification.
         AppLogger.log("Diag", "SpikeActivity GL view class=${glView.javaClass.name}")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val bounds = windowManager.currentWindowMetrics.bounds
@@ -56,8 +62,8 @@ class SpikeActivity : AndroidApplication() {
 
     /**
      * Logs [view]'s laid-out size (and layout margins, when it has any)
-     * every time they change: first layout, the system-bar margins
-     * landing, rotation. Deduped on the logged values so it cannot spam.
+     * every time they change: first layout, rotation. Deduped on the
+     * logged values so it cannot spam.
      */
     private fun logLayoutChanges(name: String, view: View) {
         var last = ""

@@ -66,6 +66,26 @@ class SpikeGame : ApplicationAdapter() {
     // projection is set from in resize() — never from a live value that
     // could disagree with the projection.
     private var surfaceHeight = 0
+
+    /** Safe-area insets in pixels, as handed over by SpikeActivity. */
+    private class SafeInsets(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+    // Written on the UI thread (window-insets dispatch), read on the
+    // render thread: an immutable holder behind a volatile reference, so
+    // a draw never sees a half-updated set. The surface itself is
+    // full-bleed (beta.7) — these insets offset ONLY the HUD.
+    @Volatile
+    private var safeInsets = SafeInsets(0, 0, 0, 0)
+
+    /**
+     * Receives the current safe-area insets from SpikeActivity (system
+     * bars + display cutout, top value stabilised per orientation by
+     * SystemBars.trackSafeInsets). Called on the UI thread whenever the
+     * insets dispatch fires.
+     */
+    fun setSafeInsets(left: Int, top: Int, right: Int, bottom: Int) {
+        safeInsets = SafeInsets(left, top, right, bottom)
+    }
     // Beta.5 diagnostics: last HUD size state logged, so the HUD draw
     // logs once on the first frame and again only when a value changes.
     private var lastHudDiag: String? = null
