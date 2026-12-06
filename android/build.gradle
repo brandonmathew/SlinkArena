@@ -71,18 +71,27 @@ android {
 dependencies {
     implementation project(':core')
     api "com.badlogicgames.gdx:gdx-backend-android:$gdxVersion"
-    implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-armeabi-v7a"
-    implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-arm64-v8a"
-    implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-x86"
-    implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-x86_64"
     implementation 'androidx.core:core:1.13.1'
 }
 
-// libGDX Android natives: extract the .so files from the gdx-platform jars
-// into src/main/jniLibs (gitignored) before the JNI libs are merged.
+// libGDX Android natives live in their own resolvable configuration:
+// AGP 8.9+ forbids resolving 'implementation' directly (canBeResolved=false).
+configurations {
+    natives
+}
+
+dependencies {
+    natives "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-armeabi-v7a"
+    natives "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-arm64-v8a"
+    natives "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-x86"
+    natives "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-x86_64"
+}
+
+// Extract the .so files from the gdx-platform jars into src/main/jniLibs
+// (gitignored) before the JNI libs are merged.
 task copyAndroidNatives() {
     doFirst {
-        configurations.getByName('implementation').files.each { jar ->
+        configurations.getByName('natives').files.each { jar ->
             def outputDir = null
             if (jar.name.endsWith('natives-arm64-v8a.jar')) outputDir = file('src/main/jniLibs/arm64-v8a')
             if (jar.name.endsWith('natives-armeabi-v7a.jar')) outputDir = file('src/main/jniLibs/armeabi-v7a')
