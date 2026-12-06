@@ -38,6 +38,19 @@ object GameConfig {
     const val STEADY_PELLET_COUNT: Int = 3500
     const val BOT_COUNT: Int = 40
 
+    // Stage 1 — run structure and simulation details.
+    // Countdown before movement starts (Q73/Q74: 3 seconds, locked).
+    const val COUNTDOWN_SECONDS: Float = 3f
+    // Distance between sampled body-trail points (world units). Shared by
+    // the simulation and the renderer; the Stage 0 spike proved 14 units
+    // renders as a smooth tube at these speeds.
+    const val TRAIL_SPACING: Float = 14f
+    // A normal pellet's radius in world units — both its drawn size and,
+    // added to the head's radius, how close the head must get to eat it.
+    // Not a §11 number (the plan doesn't size pellets); a starting value
+    // in the same tuning spirit.
+    const val PELLET_RADIUS: Float = 8f
+
     // Save system (Stage 5) — snapshot cadence (Q78).
     const val AUTOSAVE_INTERVAL_SEC: Float = 5f
 
