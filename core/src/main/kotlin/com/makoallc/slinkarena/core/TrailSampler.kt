@@ -79,7 +79,7 @@ class TrailSampler(
      * the head point itself: index 0 is the live head and is overwritten
      * with [newHead] at the end of every call, so anchoring there would
      * measure only the movement since the last call — at real frame rates
-     * (~2.25 units per frame against a 14-unit spacing) always below
+     * (~5 units per frame against a 14-unit spacing) always below
      * [spacing], so no sample would ever be laid and the body would never
      * follow the head's path.
      */

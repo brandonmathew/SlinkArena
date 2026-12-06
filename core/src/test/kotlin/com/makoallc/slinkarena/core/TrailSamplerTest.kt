@@ -81,7 +81,7 @@ class TrailSamplerTest {
 
     // --- Regression (beta.4): samples must be laid along the head's path
     // when advance() is called the way the game calls it — once per frame,
-    // with the head moving only ~2.25 units per call (135 u/s at 60 fps)
+    // with the head moving only ~5 units per call (300 u/s at 60 fps)
     // against a 14-unit spacing. The old advance() anchored its sampling
     // distance on the live head point (index 0), which the previous call
     // had just set to the previous head position, so the measured distance
@@ -99,12 +99,12 @@ class TrailSamplerTest {
         // Drive the head along a circular arc at the game's real speed and
         // frame rate: GameConfig.SNAKE_SPEED in 1/60 s steps, heading
         // turning at a constant 45°/s, for 3 s — 180 frames, 135° of turn,
-        // 405 units of travel, more than the whole body length, so the
+        // 900 units of travel, more than the whole body length, so the
         // finished trail consists entirely of samples laid during the run.
         // The arc is the circle of radius R about (0, R): the head starts
         // at the origin heading +x and turns left.
         val omega = Math.toRadians(45.0) // rad/s
-        val radius = GameConfig.SNAKE_SPEED / omega // ≈ 171.9 units
+        val radius = GameConfig.SNAKE_SPEED / omega // ≈ 382.0 units
         var head = Pt(0f, 0f)
         for (frame in 1..180) {
             val phi = omega * frame / 60.0
