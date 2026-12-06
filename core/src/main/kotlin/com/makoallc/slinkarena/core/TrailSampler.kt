@@ -74,11 +74,22 @@ class TrailSampler(
     /**
      * Moves the head to [newHead]. Adds sampled points as the head advances
      * and trims the tail so total trail length stays at the target length.
+     *
+     * Sampling anchors on the most recent FIXED sample (index 1), never on
+     * the head point itself: index 0 is the live head and is overwritten
+     * with [newHead] at the end of every call, so anchoring there would
+     * measure only the movement since the last call — at real frame rates
+     * (~2.25 units per frame against a 14-unit spacing) always below
+     * [spacing], so no sample would ever be laid and the body would never
+     * follow the head's path.
      */
     fun advance(newHead: Pt) {
-        // Insert interpolated points between the old head and the new head so
-        // spacing stays roughly constant however fast the head moves.
-        var anchor = pts.first()
+        // Insert interpolated points between the last fixed sample and the
+        // new head so spacing stays roughly constant however fast the head
+        // moves — a single call that jumps far lays as many samples as it
+        // takes to cover the jump.
+        val insertIndex = if (pts.size >= 2) 1 else 0
+        var anchor = pts[insertIndex]
         var dx = newHead.x - anchor.x
         var dy = newHead.y - anchor.y
         var dist = sqrt(dx * dx + dy * dy)
@@ -86,15 +97,13 @@ class TrailSampler(
             val stepX = anchor.x + dx / dist * spacing
             val stepY = anchor.y + dy / dist * spacing
             val next = Pt(stepX, stepY)
-            pts.add(0, next)
+            pts.add(insertIndex, next)
             anchor = next
             dx = newHead.x - anchor.x
             dy = newHead.y - anchor.y
             dist = sqrt(dx * dx + dy * dy)
         }
-        if (dist > 1e-4f) {
-            pts[0] = newHead
-        }
+        pts[0] = newHead
         trimTail()
     }
 
