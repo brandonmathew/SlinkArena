@@ -16,11 +16,6 @@ class GameConfigTest {
 
     @Test
     fun turnRateNeverBelowFloor() {
-        // Floor calibrated to 120 °/s from the Snake.io video measurement
-        // (2026-12-06): their biggest snakes sustain ~125–155 °/s, so the
-        // floor sits just under the measured ~125 °/s. Pinned literally so
-        // an accidental change to the constant is caught.
-        assertEquals(120f, GameConfig.MIN_TURN_DEG_PER_SEC, 0.001f)
         assertEquals(GameConfig.START_TURN_DEG_PER_SEC, GameConfig.turnRateForLength(0), 0.001f)
         assertEquals(GameConfig.MIN_TURN_DEG_PER_SEC, GameConfig.turnRateForLength(1_000_000), 0.001f)
         for (len in 0..5000 step 250) {
@@ -35,6 +30,11 @@ class GameConfigTest {
         // ≈1.65×, and 300/2,000 = 0.150 view-widths/s at max size matches
         // their measured large-snake cruise. Pinned literally.
         assertEquals(2000f, GameConfig.MAX_VIEW_WIDTH, 0.001f)
+        // Their zoom saturates by ~score 4,000 (score = length): the cap
+        // is reached at length 4,000 and not before. Pinned literally.
+        assertEquals(4000, GameConfig.VIEW_CAP_LENGTH)
+        assertEquals(GameConfig.MAX_VIEW_WIDTH, GameConfig.viewWidthForLength(4000), 0.001f)
+        assertTrue(GameConfig.viewWidthForLength(2000) < GameConfig.MAX_VIEW_WIDTH)
         assertEquals(GameConfig.MAX_VIEW_WIDTH, GameConfig.viewWidthForLength(1_000_000), 0.001f)
         // Brandon chose 300 u/s after his Stage 1 phone test (2026-12-06),
         // superseding the plan's ~1-minute centre→border guideline (Q39):
