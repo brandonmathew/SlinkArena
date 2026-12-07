@@ -8,10 +8,50 @@ import org.junit.Test
 class GameConfigTest {
 
     @Test
-    fun thicknessNeverExceedsCap() {
-        assertEquals(GameConfig.START_THICKNESS, GameConfig.thicknessForLength(0), 0.001f)
-        assertEquals(GameConfig.MAX_THICKNESS, GameConfig.thicknessForLength(GameConfig.THICKNESS_CAP_LENGTH), 0.001f)
-        assertEquals(GameConfig.MAX_THICKNESS, GameConfig.thicknessForLength(1_000_000), 0.001f)
+    fun thicknessFollowsTheMeasuredShape() {
+        // Round-2 Snake.io measurement (2026-12-06, Brandon: "Apply all
+        // of it"): body diameter is a fraction of the current view
+        // width — 0.023 flat until length 1,478 (their score ~1,400 plus
+        // our 78-point spawn body), rising linearly to 0.069 at length
+        // 10,578 (their cap zone ~9,000–12,000, midpoint), flat beyond.
+        // Pinned literally so an accidental change is caught.
+        assertEquals(0.023f, GameConfig.THICKNESS_SPAWN_FRACTION, 0.0001f)
+        assertEquals(0.069f, GameConfig.THICKNESS_CAP_FRACTION, 0.0001f)
+        assertEquals(1478, GameConfig.THICKNESS_GROWTH_START_LENGTH)
+        assertEquals(10578, GameConfig.THICKNESS_CAP_LENGTH)
+        assertEquals(138f, GameConfig.MAX_THICKNESS, 0.001f)
+
+        // Spawn diameter: 0.023 × the 1,200-unit spawn view = 27.6 at
+        // length 0; at the 78-point spawn length the view has barely
+        // widened (1,215.6), giving ≈28.0.
+        assertEquals(27.6f, GameConfig.thicknessForLength(0), 0.01f)
+        assertEquals(
+            27.96f, GameConfig.thicknessForLength(GameConfig.START_LENGTH_POINTS), 0.01f
+        )
+        // Through the flat zone the fraction stays at the spawn value —
+        // the diameter grows there only because the view zooms out.
+        for (len in listOf(0, 500, GameConfig.THICKNESS_GROWTH_START_LENGTH)) {
+            val fraction = GameConfig.thicknessForLength(len) /
+                GameConfig.viewWidthForLength(len)
+            assertEquals("fraction at length $len", 0.023f, fraction, 0.0001f)
+        }
+        // The cap (0.069 × the 2,000-unit max view = 138) is reached at
+        // the cap length and held beyond it.
+        assertEquals(
+            GameConfig.MAX_THICKNESS,
+            GameConfig.thicknessForLength(GameConfig.THICKNESS_CAP_LENGTH), 0.01f
+        )
+        assertEquals(GameConfig.MAX_THICKNESS, GameConfig.thicknessForLength(1_000_000), 0.01f)
+        // Never decreasing, never above the cap.
+        var previous = 0f
+        for (len in 0..20000 step 250) {
+            val t = GameConfig.thicknessForLength(len)
+            assertTrue(
+                "thickness at $len was $t (previous $previous)",
+                t >= previous && t <= GameConfig.MAX_THICKNESS
+            )
+            previous = t
+        }
     }
 
     @Test
@@ -73,13 +113,20 @@ class GameConfigTest {
 
     @Test
     fun growthConstants() {
-        assertEquals(30, GameConfig.START_LENGTH_POINTS)
+        // Start length and growth from the round-2 measurement (see
+        // GameConfig): 78 points × 2.3 units = a ≈180-unit spawn body,
+        // matching their measured 1.5–2.1-cell spawn body at our scale.
+        assertEquals(78, GameConfig.START_LENGTH_POINTS)
+        assertEquals(2.3f, GameConfig.BODY_UNITS_PER_POINT, 0.001f)
         assertEquals(1, GameConfig.NORMAL_PELLET_POINTS)
         assertEquals(5, GameConfig.DEATH_PELLET_POINTS)
-        assertEquals(120f, GameConfig.bodyUnitsForLength(30), 0.001f)
+        assertEquals(179.4f, GameConfig.bodyUnitsForLength(78), 0.01f)
+        // Death pellets are normal-pellet sized (round-2 measurement —
+        // overrides Q26's bigger pellets on Brandon's instruction).
+        assertEquals(GameConfig.PELLET_RADIUS, GameConfig.DEATH_PELLET_RADIUS, 0.001f)
         assertEquals(0, GameConfig.deathPelletCount(0))
         assertEquals(4, GameConfig.deathPelletCount(100))
         assertEquals(40, GameConfig.BOT_COUNT)
-        assertEquals(3500, GameConfig.STEADY_PELLET_COUNT)
+        assertEquals(5000, GameConfig.STEADY_PELLET_COUNT)
     }
 }

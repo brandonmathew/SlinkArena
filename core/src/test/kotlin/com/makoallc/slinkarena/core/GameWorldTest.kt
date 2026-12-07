@@ -138,8 +138,9 @@ class GameWorldTest {
     fun borderKillsWhenTheHeadReachesIt() {
         // Spawn 200 units inside the wall, heading straight at it.
         // playingWorld's post-countdown half-second closes 150 of those
-        // units (300 u/s), leaving the head's edge ~42 units short of
-        // the wall.
+        // units (300 u/s), leaving the head's edge ~36 units short of
+        // the wall (head radius at spawn ≈14 after the round-2
+        // thickness calibration).
         val world = playingWorld(start = Pt(GameConfig.ARENA_RADIUS - 200f, 0f), heading = 0f)
         assertEquals(RunState.PLAYING, world.state)
         runFrames(world, 0.25f, null) // 75 more units: the edge reaches the wall
@@ -182,7 +183,8 @@ class GameWorldTest {
         )
         assertEquals(1, world.pellets.size)
         // 0.2 s at 300 u/s = 60 units of travel: comfortably past the
-        // pellet (eaten once the head closes to within 16 units), and
+        // pellet (eaten once the head closes to within 22 units — head
+        // radius ≈14 at spawn plus the 8-unit pellet radius), and
         // the same order of travel this test had at the old speed.
         runFrames(world, 0.2f, null)
         assertEquals(

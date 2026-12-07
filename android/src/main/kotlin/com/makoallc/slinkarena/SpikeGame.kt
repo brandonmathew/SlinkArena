@@ -24,7 +24,9 @@ import kotlin.random.Random
  *
  * Renders 41 fake full-length snakes as smooth-tube geometry (triangle
  * strips built from trails by core's [TubeGeometry], never per-segment
- * sprites) plus 3,500 pellets as one batched mesh, with the follow/zoom
+ * sprites) plus the game's steady pellet field (GameConfig.
+ * STEADY_PELLET_COUNT — 5,000 since the round-2 calibration) as one
+ * batched mesh, with the follow/zoom
  * camera centred on snake #0 and an on-screen FPS counter. Purpose: prove
  * on Brandon's phone whether this rendering approach holds ~60 fps at what
  * will be Medium settings, before Stage 1 builds gameplay on top of it.
