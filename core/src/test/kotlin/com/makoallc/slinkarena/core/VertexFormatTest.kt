@@ -37,8 +37,12 @@ class VertexFormatTest {
     fun bufferCapacityCoversFloatDataForEverySpikeMesh() {
         // maxVertices of every mesh in SpikeGame: border 160+1, grid 1024,
         // snake strip MAX_SMOOTH_POINTS(1535)*2, pellets
-        // STEADY_PELLET_COUNT*4.
-        for (maxVertices in listOf(161, 1024, 1535 * 2, GameConfig.STEADY_PELLET_COUNT * 4)) {
+        // STEADY_PELLET_COUNT*4 — plus PlayGame's pellet mesh at
+        // STEADY_PELLET_COUNT*8 (two quads per pellet).
+        for (maxVertices in listOf(
+            161, 1024, 1535 * 2,
+            GameConfig.STEADY_PELLET_COUNT * 4, GameConfig.STEADY_PELLET_COUNT * 8
+        )) {
             assertTrue(
                 "capacity ${VertexFormat.bufferCapacityBytes(maxVertices)} < " +
                     "data ${VertexFormat.dataBytes(maxVertices)} for $maxVertices verts",
@@ -46,11 +50,14 @@ class VertexFormatTest {
                     VertexFormat.dataBytes(maxVertices)
             )
         }
-        // The exact beta.1 crash numbers, for the pellet mesh: the data
-        // tried to set a limit of 168,000 bytes on a 126,000-byte buffer.
-        // With a correct format the capacity is exactly the data size.
-        assertEquals(168_000, VertexFormat.dataBytes(GameConfig.STEADY_PELLET_COUNT * 4))
-        assertEquals(168_000, VertexFormat.bufferCapacityBytes(GameConfig.STEADY_PELLET_COUNT * 4))
+        // The beta.1 crash numbers, for the spike's pellet mesh: at the
+        // then-current 3,500-pellet field the data tried to set a limit
+        // of 168,000 bytes on a 126,000-byte buffer. The field is 5,000
+        // since the round-2 calibration, so the mesh now carries
+        // 240,000 bytes — and with a correct format the capacity is
+        // exactly the data size.
+        assertEquals(240_000, VertexFormat.dataBytes(GameConfig.STEADY_PELLET_COUNT * 4))
+        assertEquals(240_000, VertexFormat.bufferCapacityBytes(GameConfig.STEADY_PELLET_COUNT * 4))
     }
 
     @Test
