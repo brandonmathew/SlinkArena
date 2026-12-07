@@ -16,7 +16,18 @@ class GameConfigTest {
 
     @Test
     fun turnRateNeverBelowFloor() {
+        // Floor set to 155 °/s (Brandon's decision, 2026-12-06) from the
+        // Snake.io video measurement: the tightest turn a very large
+        // mobile snake (score ~9,500) was measured sustaining, so our
+        // biggest snakes never turn slower than theirs demonstrably do.
+        // Pinned literally so an accidental change is caught.
+        assertEquals(155f, GameConfig.MIN_TURN_DEG_PER_SEC, 0.001f)
         assertEquals(GameConfig.START_TURN_DEG_PER_SEC, GameConfig.turnRateForLength(0), 0.001f)
+        // The floor is reached at TURN_FLOOR_LENGTH and held beyond it.
+        assertEquals(
+            GameConfig.MIN_TURN_DEG_PER_SEC,
+            GameConfig.turnRateForLength(GameConfig.TURN_FLOOR_LENGTH), 0.001f
+        )
         assertEquals(GameConfig.MIN_TURN_DEG_PER_SEC, GameConfig.turnRateForLength(1_000_000), 0.001f)
         for (len in 0..5000 step 250) {
             assertTrue(GameConfig.turnRateForLength(len) >= GameConfig.MIN_TURN_DEG_PER_SEC)

@@ -28,8 +28,15 @@ object GameConfig {
     const val THICKNESS_CAP_LENGTH: Int = 3000
 
     // Turning — gets harder as a snake grows, but capped at a floor (Q22).
+    // Floor raised 60 → 155 °/s on 2026-12-06 (Brandon's decision) from
+    // the Snake.io video measurement: 155 °/s is the tightest turn a very
+    // large mobile snake (score ~9,500) was measured sustaining, so our
+    // biggest snakes never turn slower than theirs demonstrably do. The
+    // decrease with length itself stays — the locked design (Q22) and
+    // Kooapps' own "bigger snakes turn slower." Turn radius at the
+    // floor: 300 / (155°/s in rad) ≈ 111 units.
     const val START_TURN_DEG_PER_SEC: Float = 200f
-    const val MIN_TURN_DEG_PER_SEC: Float = 60f
+    const val MIN_TURN_DEG_PER_SEC: Float = 155f
     const val TURN_FLOOR_LENGTH: Int = 1500
 
     // Camera — view width grows with length up to a cap (Q14).
