@@ -28,13 +28,22 @@ object GameConfig {
     const val THICKNESS_CAP_LENGTH: Int = 3000
 
     // Turning — gets harder as a snake grows, but capped at a floor (Q22).
+    // Floor raised 60 → 120 °/s on 2026-12-06 from the Snake.io video
+    // measurement: their biggest snakes (score ~20,000) still sustain
+    // ~125–155 °/s turns, so 60 was less than half of any measured
+    // sustained turn. 120 sits just under their measured ~125 °/s.
+    // Turn radius at the floor: 300 / (120°/s in rad) ≈ 143 units.
     const val START_TURN_DEG_PER_SEC: Float = 200f
-    const val MIN_TURN_DEG_PER_SEC: Float = 60f
+    const val MIN_TURN_DEG_PER_SEC: Float = 120f
     const val TURN_FLOOR_LENGTH: Int = 1500
 
     // Camera — view width grows with length up to a cap (Q14).
+    // Cap lowered 3,600 → 2,000 on 2026-12-06 from the Snake.io video
+    // measurement: their view widens only ≈1.65× from spawn to huge
+    // (2,000/1,200 = 1.67×), and at 300 u/s a max-size snake then crosses
+    // 300/2,000 = 0.150 view-widths/s — their measured large-snake cruise.
     const val START_VIEW_WIDTH: Float = 1200f
-    const val MAX_VIEW_WIDTH: Float = 3600f
+    const val MAX_VIEW_WIDTH: Float = 2000f
     const val VIEW_CAP_LENGTH: Int = 2000
 
     // Pellets / bots

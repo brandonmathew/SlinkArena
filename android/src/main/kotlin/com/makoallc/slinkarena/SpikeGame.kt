@@ -340,7 +340,8 @@ class SpikeGame : ApplicationAdapter() {
             // Wander in continuous S-curves, and steer back toward the
             // centre when near the border. The wander uses most of the turn
             // rate the game's own rules allow this snake's length
-            // (GameConfig.turnRateForLength, floored at 60°/s) — beta.2 used
+            // (GameConfig.turnRateForLength, floored at 120°/s since the
+            // beta.3 Snake.io calibration) — beta.2 used
             // a flat ±30°/s for every snake, far under the allowance, so
             // bodies barely bent. The coerceIn below guarantees the rule
             // rate is never exceeded.

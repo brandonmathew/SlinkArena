@@ -16,6 +16,11 @@ class GameConfigTest {
 
     @Test
     fun turnRateNeverBelowFloor() {
+        // Floor calibrated to 120 °/s from the Snake.io video measurement
+        // (2026-12-06): their biggest snakes sustain ~125–155 °/s, so the
+        // floor sits just under the measured ~125 °/s. Pinned literally so
+        // an accidental change to the constant is caught.
+        assertEquals(120f, GameConfig.MIN_TURN_DEG_PER_SEC, 0.001f)
         assertEquals(GameConfig.START_TURN_DEG_PER_SEC, GameConfig.turnRateForLength(0), 0.001f)
         assertEquals(GameConfig.MIN_TURN_DEG_PER_SEC, GameConfig.turnRateForLength(1_000_000), 0.001f)
         for (len in 0..5000 step 250) {
@@ -25,6 +30,11 @@ class GameConfigTest {
 
     @Test
     fun viewWidthCappedAndCentreToBorderMatchesChosenSpeed() {
+        // View cap calibrated to 2,000 from the Snake.io video measurement
+        // (2026-12-06): zoom-out 2,000/1,200 = 1.67× vs their measured
+        // ≈1.65×, and 300/2,000 = 0.150 view-widths/s at max size matches
+        // their measured large-snake cruise. Pinned literally.
+        assertEquals(2000f, GameConfig.MAX_VIEW_WIDTH, 0.001f)
         assertEquals(GameConfig.MAX_VIEW_WIDTH, GameConfig.viewWidthForLength(1_000_000), 0.001f)
         // Brandon chose 300 u/s after his Stage 1 phone test (2026-12-06),
         // superseding the plan's ~1-minute centre→border guideline (Q39):
@@ -32,6 +42,22 @@ class GameConfigTest {
         // accidental change to either constant is caught.
         val seconds = GameConfig.ARENA_RADIUS / GameConfig.SNAKE_SPEED
         assertTrue("centre-to-border was $seconds s", seconds in 26f..28f)
+    }
+
+    @Test
+    fun cruiseSpeedMatchesMeasuredSnakeIoInViewWidths() {
+        // Snake.io video measurement (2026-12-06, WALK mobile recording —
+        // the closest reference build): cruise is 0.245 view-widths/s at
+        // spawn size and 0.150 at large size. Our locked 300 u/s expresses
+        // the same speeds in our units at both ends of the zoom range:
+        // 300/1200 = 0.250 at spawn, 300/2000 = 0.150 at the view cap —
+        // both inside the measurements' error bands. This pins the
+        // speed/view pairing so a change to either side is caught.
+        val atSpawn = GameConfig.SNAKE_SPEED / GameConfig.viewWidthForLength(0)
+        val atCap = GameConfig.SNAKE_SPEED /
+            GameConfig.viewWidthForLength(GameConfig.VIEW_CAP_LENGTH)
+        assertTrue("cruise at spawn was $atSpawn view-widths/s", atSpawn in 0.215f..0.275f)
+        assertTrue("cruise at cap was $atCap view-widths/s", atCap in 0.130f..0.170f)
     }
 
     @Test
